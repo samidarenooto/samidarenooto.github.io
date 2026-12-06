@@ -13,7 +13,7 @@
       var tds = table.querySelectorAll("td.score_value");
       out.push([
         t.textContent.trim(),                       // 曲名
-        m[1],                                       // 難易度
+        m[1].toUpperCase(),                                       // 難易度
         tds[2] ? tds[2].textContent.trim() : "",    // TECHNICAL HIGH SCORE
         p ? p.textContent.trim() : ""               // PLATINUM HIGH SCORE
       ]);
