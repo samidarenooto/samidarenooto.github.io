@@ -2,20 +2,41 @@
   var BASE = "https://ongeki-net.com/ongeki-mobile/record/musicLevel/search/?level=";
   var MAX_LEVEL = 32;
 
+  // アイコンのsrcから music_icon_ 以降の文字列を取り出す。back なら空欄、それ以外は大文字
+  function iconName(img) {
+    if (!img) return "";
+    var m = (img.getAttribute("src") || "").match(/music_icon_([^.?\/]+)\./);
+    if (!m) return "";
+    return m[1] === "back" ? "" : m[1].toUpperCase();
+  }
+
   function parse(doc) {
     var out = [];
     doc.querySelectorAll("div.basic_btn").forEach(function (b) {
       var m = b.className.match(/(\w+)_score_back/);
       var t = b.querySelector(".music_label");
       var table = b.querySelector("table.score_table");
-      var p = b.querySelector(".platinum_high_score_text_block");
-      if (!m || !t || !table) return;
+      if (!m || !t || !table) return;                // 未プレイ曲（tableなし）は除外
+
       var tds = table.querySelectorAll("td.score_value");
+      var p = b.querySelector(".platinum_high_score_text_block");
+      var lv = b.querySelector(".score_level");
+      var icons = b.querySelectorAll(".music_score_icon_area img");
+
+      // "906 / 1,506" を "906" と "1,506" に分割
+      var pt = p ? p.textContent.trim().split("/") : [];
+      var plat = pt[0] ? pt[0].trim() : "";
+      var platMax = pt[1] ? pt[1].trim() : "";
+
       out.push([
-        t.textContent.trim(),                       // 曲名
-        m[1].toUpperCase(),                                       // 難易度
-        tds[2] ? tds[2].textContent.trim() : "",    // TECHNICAL HIGH SCORE
-        p ? p.textContent.trim() : ""               // PLATINUM HIGH SCORE
+        t.textContent.trim(),                        // title
+        m[1].toUpperCase(),                          // difficulty
+        lv ? lv.textContent.trim() : "",             // level
+        tds[2] ? tds[2].textContent.trim() : "",     // technical
+        plat,                                        // platinum
+        platMax,                                     // platinumMAX
+        iconName(icons[2]),                          // FB
+        iconName(icons[3])                           // AB/FC
       ]);
     });
     return out;
@@ -32,7 +53,6 @@
       var html = await res.text();
       var doc = new DOMParser().parseFromString(html, "text/html");
       parse(doc).forEach(function (r) {
-        // 同じレベルページ内の重複のみ除外（曲名+難易度+レベル）
         var key = r[0] + "|" + r[1] + "|" + lv;
         if (!seen.has(key)) {
           seen.add(key);
@@ -53,7 +73,7 @@
   }
 
   var csv =
-    "title,difficulty,technical,platinum\n" +
+    "title,difficulty,level,technical,platinum,platinumMAX,FB,AB/FC\n" +
     rows.map(function (r) {
       return r.map(function (x) { return '"' + x.replace(/"/g, '""') + '"'; }).join(",");
     }).join("\n");
