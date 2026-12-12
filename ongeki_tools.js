@@ -78,9 +78,25 @@
       return r.map(function (x) { return '"' + x.replace(/"/g, '""') + '"'; }).join(",");
     }).join("\n");
 
-  var a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
-  a.download = "ongeki_scores_all.csv";
-  a.click();
-  alert(rows.length + "件を出力しました");
+  var SITE = "https://samidarenooto.github.io/";
+
+  function toB64url(bytes) {
+    var bin = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  var bytes = new TextEncoder().encode(csv);
+  var hash;
+  if (typeof CompressionStream !== "undefined") {
+    var cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    var zipped = new Uint8Array(await new Response(cs).arrayBuffer());
+    hash = "#z=" + toB64url(zipped);
+  } else {
+    hash = "#c=" + toB64url(bytes);
+  }
+
+  location.href = SITE + hash;
 })();
