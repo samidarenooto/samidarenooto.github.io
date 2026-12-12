@@ -191,13 +191,38 @@ function out_note(n,miss){
 
 // ===== 起動 =====
 let charts=null;
+async function fromHash(){
+  const m = location.hash.match(/^#([zc])=([\w-]+)$/);
+  if(!m) return null;
+  let s = m[2].replace(/-/g,"+").replace(/_/g,"/");
+  while(s.length % 4) s += "=";
+  const bytes = Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  let buf = bytes;
+  if(m[1] === "z"){
+    const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    buf = new Uint8Array(await new Response(ds).arrayBuffer());
+  }
+  return new TextDecoder().decode(buf);
+}
+
 async function init(){
   const st=document.getElementById("status");
   try{
     const res=await fetch(DATA_URL); if(!res.ok) throw new Error(res.status);
     charts=JSON.parse((await res.text()).replace(/^\uFEFF/,""));
   }catch(e){ st.textContent="譜面定数データを読み込めませんでした: "+e; return; }
-  let saved=null; try{ saved=localStorage.getItem(STORE_KEY); }catch(e){}
+
+  let saved=null;
+  try{
+    const fromUrl = await fromHash();
+    if(fromUrl){
+      saved = fromUrl;
+      try{ localStorage.setItem(STORE_KEY, fromUrl); }catch(_){}
+      history.replaceState(null,"",location.pathname+location.search);  // 長いハッシュをURLから消す
+    }
+  }catch(e){ st.textContent="転送データを読み込めませんでした: "+e; }
+
+  if(!saved){ try{ saved=localStorage.getItem(STORE_KEY); }catch(e){} }
   if(saved) render(saved,charts); else st.textContent="CSVを選択してください。";
 }
 document.getElementById("file").addEventListener("change",async e=>{
