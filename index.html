@@ -1,30 +1,217 @@
-name: Update ongeki_record.json
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>オンゲキ レーティング対象曲</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1d2330;--sub:#5d6678;--line:#d9dde5;--card:#fff;--acc:#1b6e8a;--warn:#a5481a}
+@media (prefers-color-scheme:dark){:root{--bg:#14171d;--fg:#e6e9ef;--sub:#9aa3b5;--line:#2c3340;--card:#1c2029;--acc:#5ec0dd;--warn:#e89a6c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 14px 60px}
+h1{font-size:1.3rem;margin:0 0 4px}
+h2{font-size:1.05rem;margin:32px 0 4px}
+p.note,.cap{color:var(--sub);font-size:.85rem;margin:2px 0 8px}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+button,input[type=file]{font:inherit;color:inherit}
+button{background:var(--acc);color:var(--bg);border:0;border-radius:4px;padding:6px 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;font-size:.82rem;color:var(--sub);background:var(--bg)}
+td.t,th.t{text-align:left;white-space:normal;min-width:180px}
+tr:last-child td{border-bottom:0}
+td.rate{font-weight:700;color:var(--acc)}
+.EXPERT{color:#c0392b}.MASTER{color:#8e44ad}.LUNATIC{color:#7a7f8c}.ADVANCED{color:#d68910}.BASIC{color:#27864e}
+.warn{color:var(--warn);font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<h1>オンゲキ レーティング対象曲</h1>
+<p class="note">ongeki-net から出力した CSV を読み込むと、旧曲TS上位50・最新バージョンTS上位10・PS上位50を表示します。CSVはこのブラウザ内だけで処理され、送信されません。</p>
+<div class="bar">
+  <label>CSVを選択 <input type="file" id="file" accept=".csv,text/csv"></label>
+  <button id="clear" type="button">保存済みCSVを削除</button>
+  <span id="status" class="cap"></span>
+</div>
+<div id="out"></div>
+<div id="unmatched" class="warn"></div>
+</main>
+<script>
+// ===== 設定 =====
+const DATA_URL = "./ongeki_record.json";
+const LATEST_OVERRIDE = null;          // 例: ["bright MEMORY Act.3"] のように指定すると最新バージョンを固定できる
+const DIFF = {BASIC:"BAS",ADVANCED:"ADV",EXPERT:"EXP",MASTER:"MAS",LUNATIC:"LUN"};
+const STORE_KEY = "ongeki_csv_v1";
 
-on:
-  schedule:
-    - cron: "0 20 * * *"   # 毎日 JST 05:00
-  workflow_dispatch:        # 手動実行も可能
+// ===== ユーティリティ =====
+const norm = s => String(s).normalize("NFKC").replace(/\s+/g," ").trim();
+const num = s => parseInt(String(s||"").replace(/,/g,""),10) || 0;
+const fl3 = x => Math.floor(x*1000 + 1e-6) / 1000;
+const levelLabel = l => Math.floor(l) + (l % 1 >= 0.5 ? "+" : "");
 
-permissions:
-  contents: write
+function parseCSV(t){
+  t = t.replace(/^\uFEFF/,"");
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<t.length;i++){
+    const ch=t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){f+='"';i++;} else q=false; } else f+=ch; }
+    else if(ch==='"') q=true;
+    else if(ch===','){ row.push(f); f=""; }
+    else if(ch==='\n'||ch==='\r'){
+      if(ch==='\r'&&t[i+1]==='\n') i++;
+      row.push(f); f="";
+      if(row.length>1||row[0]!=="") rows.push(row);
+      row=[];
+    } else f+=ch;
+  }
+  if(f!==""||row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
 
-jobs:
-  update:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+// ===== レート計算 =====
+function tsRate(ts, c, fb, ab){
+  const pts=[[1010000,c+2],[1007500,c+1.75],[1000000,c+1.25],[990000,c+0.75],[970000,c],[900000,c-4],[800000,c-6],[500000,0]];
+  let base=0;
+  if(ts>=pts[0][0]) base=pts[0][1];
+  else if(ts>pts[7][0]){
+    for(let i=0;i<7;i++){
+      const hi=pts[i], lo=pts[i+1];
+      if(ts<=hi[0]&&ts>=lo[0]){ base=lo[1]+(hi[1]-lo[1])*(ts-lo[0])/(hi[0]-lo[0]); break; }
+    }
+  }
+  base=Math.max(0,base);
+  let b=0;
+  if(ts>=1007500) b+=0.3; else if(ts>=1000000) b+=0.2; else if(ts>=990000) b+=0.1;
+  if(fb==="FB") b+=0.05;
+  if(ab==="FC") b+=0.1; else if(ab==="AB") b+=0.3; else if(ab==="AB+") b+=0.35;
+  return base+b;
+}
+function stars(p,m){
+  if(!m) return 0;
+  const th=[98,97,96,95,94];
+  for(let i=0;i<5;i++) if(p*100>=m*th[i]) return 5-i;
+  return 0;
+}
+// AB+ のアイコン名が不明なため、"AB" で始まり2文字より長い値は AB+ とみなす
+function normAB(v){
+  v=String(v||"").toUpperCase();
+  if(v==="FC"||v==="AB") return v;
+  return v.startsWith("AB") ? "AB+" : "";
+}
 
-      - name: Download
-        run: |
-          curl -fsSL "https://reiwa.f5.si/ongeki_record.json" -o tmp.json
-          sed -i '1s/^\xEF\xBB\xBF//' tmp.json
-          jq -e 'type=="array" and length>0' tmp.json > /dev/null
-          mv tmp.json ongeki_record.json
+// ===== 描画 =====
+function el(tag,txt,cls){ const e=document.createElement(tag); if(txt!=null) e.textContent=txt; if(cls) e.className=cls; return e; }
+function table(title,cap,cols,rows){
+  const out=document.getElementById("out");
+  out.append(el("h2",title), el("p",cap,"cap"));
+  const w=el("div",null,"wrap"), t=el("table"), th=el("tr");
+  cols.forEach(c=>th.append(el("th",c.h,c.cls)));
+  t.append(th);
+  rows.forEach((r,i)=>{
+    const tr=el("tr");
+    cols.forEach(c=>{ const v=c.v(r,i); const td=el("td",v,(c.cls||"")+" "+(c.cell?c.cell(r):"")); tr.append(td); });
+    t.append(tr);
+  });
+  w.append(t); out.append(w);
+}
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+function summary(rows,key){ return rows.length ? `合計 ${fl3(sum(rows,r=>r[key])).toFixed(3)} / 平均 ${fl3(sum(rows,r=>r[key])/rows.length).toFixed(3)}（${rows.length}曲）` : "対象曲なし"; }
 
-      - name: Commit if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ongeki_record.json
-          git diff --cached --quiet || git commit -m "update ongeki_record.json"
-          git push
+const tsCols=[
+  {h:"#",v:(r,i)=>i+1},
+  {h:"曲名",cls:"t",v:r=>r.title+(r.unk?" *":"")},
+  {h:"難易度",v:r=>r.diff,cell:r=>r.diff},
+  {h:"定数",v:r=>r.c.toFixed(1)},
+  {h:"TS",v:r=>r.ts.toLocaleString()},
+  {h:"FB",v:r=>r.fb},
+  {h:"AB/FC",v:r=>r.ab},
+  {h:"TSレート",v:r=>fl3(r.tsr).toFixed(3),cell:()=>"rate"}
+];
+const psCols=[
+  {h:"#",v:(r,i)=>i+1},
+  {h:"曲名",cls:"t",v:r=>r.title+(r.unk?" *":"")},
+  {h:"難易度",v:r=>r.diff,cell:r=>r.diff},
+  {h:"定数",v:r=>r.c.toFixed(1)},
+  {h:"プラチナ",v:r=>r.pl.toLocaleString()+" / "+r.plMax.toLocaleString()},
+  {h:"達成率",v:r=>(r.pl/r.plMax*100).toFixed(2)+"%"},
+  {h:"☆",v:r=>r.st},
+  {h:"PSレート",v:r=>fl3(r.psr).toFixed(3),cell:()=>"rate"}
+];
+
+function render(csvText, charts){
+  document.getElementById("out").replaceChildren();
+  document.getElementById("unmatched").textContent="";
+
+  const now=Date.now()/1000;
+  let latest;
+  if(LATEST_OVERRIDE) latest=new Set(LATEST_OVERRIDE);
+  else{
+    const released=charts.filter(c=>c.release_unix<=now);
+    const top=released.reduce((a,b)=>b.release_unix>a.release_unix?b:a);
+    latest=new Set([top.version]);
+  }
+
+  const map=new Map();
+  charts.forEach(c=>{ const k=norm(c.title)+"|"+c.diff; (map.get(k)||map.set(k,[]).get(k)).push(c); });
+
+  const rows=parseCSV(csvText).slice(1), recs=[], miss=[];
+  rows.forEach(r=>{
+    const [title,dName,level,tech,pl,plMax,fb,ab]=r;
+    const list=map.get(norm(title)+"|"+(DIFF[dName]||dName));
+    if(!list){ miss.push(title+" ("+dName+")"); return; }
+    const ch=list.find(c=>levelLabel(c.level)===level)||list[0];
+    const o={title,diff:dName,c:ch.const,unk:ch.is_unknown===1,ver:ch.version,
+      ts:num(tech),fb:(fb||"").toUpperCase(),ab:normAB(ab),pl:num(pl),plMax:num(plMax)};
+    o.isNew=latest.has(ch.version);
+    o.tsr=o.ts>0?tsRate(o.ts,o.c,o.fb,o.ab):0;
+    o.st=stars(o.pl,o.plMax);
+    o.psr=o.st*o.c*o.c/1000;
+    recs.push(o);
+  });
+
+  const by=(k,k2)=>(a,b)=>b[k]-a[k]||b[k2]-a[k2];
+  const oldTop=recs.filter(r=>!r.isNew&&r.ts>0).sort(by("tsr","ts")).slice(0,50);
+  const newTop=recs.filter(r=>r.isNew&&r.ts>0).sort(by("tsr","ts")).slice(0,10);
+  const psTop=recs.filter(r=>r.st>0).sort(by("psr","pl")).slice(0,50);
+
+  const lv=[...latest].map(v=>v||"(無印)").join(", ");
+  table("旧曲 TSレート上位50","最新バージョン以外の譜面。"+summary(oldTop,"tsr"),tsCols,oldTop);
+  table("最新バージョン TSレート上位10","最新バージョン: "+lv+"。"+summary(newTop,"tsr"),tsCols,newTop);
+  table("PSレート上位50（全バージョン）","☆は達成率94/95/96/97/98%以上で1〜5。"+summary(psTop,"psr"),psCols,psTop);
+  out_note(recs.length,miss);
+}
+function out_note(n,miss){
+  document.getElementById("status").textContent=n+"譜面を読み込みました。* は譜面定数が未確定の譜面です。";
+  if(miss.length) document.getElementById("unmatched").textContent="定数データと一致しなかった譜面("+miss.length+"件): "+miss.slice(0,30).join(" / ")+(miss.length>30?" …":"");
+}
+
+// ===== 起動 =====
+let charts=null;
+async function init(){
+  const st=document.getElementById("status");
+  try{
+    const res=await fetch(DATA_URL); if(!res.ok) throw new Error(res.status);
+    charts=JSON.parse((await res.text()).replace(/^\uFEFF/,""));
+  }catch(e){ st.textContent="譜面定数データを読み込めませんでした: "+e; return; }
+  let saved=null; try{ saved=localStorage.getItem(STORE_KEY); }catch(e){}
+  if(saved) render(saved,charts); else st.textContent="CSVを選択してください。";
+}
+document.getElementById("file").addEventListener("change",async e=>{
+  const f=e.target.files[0]; if(!f||!charts) return;
+  const t=await f.text();
+  try{ localStorage.setItem(STORE_KEY,t); }catch(_){}
+  render(t,charts);
+});
+document.getElementById("clear").addEventListener("click",()=>{
+  try{ localStorage.removeItem(STORE_KEY); }catch(_){}
+  document.getElementById("out").replaceChildren();
+  document.getElementById("status").textContent="削除しました。";
+});
+init();
+</script>
+</body>
+</html>
