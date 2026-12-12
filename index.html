@@ -26,6 +26,9 @@ tr:last-child td{border-bottom:0}
 td.rate{font-weight:700;color:var(--acc)}
 .EXPERT{color:#c0392b}.MASTER{color:#8e44ad}.LUNATIC{color:#7a7f8c}.ADVANCED{color:#d68910}.BASIC{color:#27864e}
 .warn{color:var(--warn);font-size:.85rem}
+button:disabled{opacity:.4;cursor:default}
+.ttl{display:flex;align-items:center;gap:8px}
+.ttl img{flex:none;width:40px;height:40px;border-radius:3px;background:var(--line)}
 </style>
 </head>
 <body>
@@ -35,6 +38,8 @@ td.rate{font-weight:700;color:var(--acc)}
 <div class="bar">
   <label>CSVを選択 <input type="file" id="file" accept=".csv,text/csv"></label>
   <button id="clear" type="button">保存済みCSVを削除</button>
+  <button id="dlTs" type="button" disabled>TS 60曲を画像で保存</button>
+  <button id="dlPs" type="button" disabled>PS 50曲を画像で保存</button>
   <span id="status" class="cap"></span>
 </div>
 <div id="out"></div>
@@ -43,6 +48,8 @@ td.rate{font-weight:700;color:var(--acc)}
 <script>
 // ===== 設定 =====
 const DATA_URL = "./ongeki_record.json";
+// ジャケット画像の置き場所。reiwa JSON の img と公式 music.json の image_url は同じ値（拡張子 .png を付ける）
+const IMG_BASE = "https://ongeki.sega.jp/assets/image/music/";
 const LATEST_OVERRIDE = null;          // 例: ["bright MEMORY Act.3"] のように指定すると最新バージョンを固定できる
 const DIFF = {BASIC:"BAS",ADVANCED:"ADV",EXPERT:"EXP",MASTER:"MAS",LUNATIC:"LUN"};
 const STORE_KEY = "ongeki_csv_v1";
@@ -113,7 +120,11 @@ function table(title,cap,cols,rows){
   t.append(th);
   rows.forEach((r,i)=>{
     const tr=el("tr");
-    cols.forEach(c=>{ const v=c.v(r,i); const td=el("td",v,(c.cls||"")+" "+(c.cell?c.cell(r):"")); tr.append(td); });
+    cols.forEach(c=>{
+      const td=el("td",c.node?null:c.v(r,i),(c.cls||"")+" "+(c.cell?c.cell(r):""));
+      if(c.node) td.append(c.node(r));
+      tr.append(td);
+    });
     t.append(tr);
   });
   w.append(t); out.append(w);
@@ -121,9 +132,15 @@ function table(title,cap,cols,rows){
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 function summary(rows,key){ return rows.length ? `合計 ${fl3(sum(rows,r=>r[key])).toFixed(3)} / 平均 ${fl3(sum(rows,r=>r[key])/rows.length).toFixed(3)}（${rows.length}曲）` : "対象曲なし"; }
 
+function titleNode(r){
+  const w=el("span",null,"ttl");
+  if(r.jk){ const im=el("img"); im.src=r.jk; im.alt=""; im.loading="lazy"; im.referrerPolicy="no-referrer"; w.append(im); }
+  w.append(document.createTextNode(r.title+(r.unk?" *":"")));
+  return w;
+}
 const tsCols=[
   {h:"#",v:(r,i)=>i+1},
-  {h:"曲名",cls:"t",v:r=>r.title+(r.unk?" *":"")},
+  {h:"曲名",cls:"t",node:titleNode},
   {h:"難易度",v:r=>r.diff,cell:r=>r.diff},
   {h:"定数",v:r=>r.c.toFixed(1)},
   {h:"TS",v:r=>r.ts.toLocaleString()},
@@ -133,7 +150,7 @@ const tsCols=[
 ];
 const psCols=[
   {h:"#",v:(r,i)=>i+1},
-  {h:"曲名",cls:"t",v:r=>r.title+(r.unk?" *":"")},
+  {h:"曲名",cls:"t",node:titleNode},
   {h:"難易度",v:r=>r.diff,cell:r=>r.diff},
   {h:"定数",v:r=>r.c.toFixed(1)},
   {h:"プラチナ",v:r=>r.pl.toLocaleString()+" / "+r.plMax.toLocaleString()},
@@ -164,7 +181,7 @@ function render(csvText, charts){
     const list=map.get(norm(title)+"|"+(DIFF[dName]||dName));
     if(!list){ miss.push(title+" ("+dName+")"); return; }
     const ch=list.find(c=>levelLabel(c.level)===level)||list[0];
-    const o={title,diff:dName,c:ch.const,unk:ch.is_unknown===1,ver:ch.version,
+    const o={title,diff:dName,c:ch.const,unk:ch.is_unknown===1,ver:ch.version,jk:ch.img?IMG_BASE+ch.img+".png":"",
       ts:num(tech),fb:(fb||"").toUpperCase(),ab:normAB(ab),pl:num(pl),plMax:num(plMax)};
     o.isNew=latest.has(ch.version);
     o.tsr=o.ts>0?tsRate(o.ts,o.c,o.fb,o.ab):0;
@@ -182,21 +199,118 @@ function render(csvText, charts){
   table("旧曲 TSレート上位50","最新バージョン以外の譜面。"+summary(oldTop,"tsr"),tsCols,oldTop);
   table("最新バージョン TSレート上位10","最新バージョン: "+lv+"。"+summary(newTop,"tsr"),tsCols,newTop);
   table("PSレート上位50（全バージョン）","☆は達成率94/95/96/97/98%以上で1〜5。"+summary(psTop,"psr"),psCols,psTop);
+  view={old:oldTop,nw:newTop,ps:psTop};
+  document.getElementById("dlTs").disabled=false;
+  document.getElementById("dlPs").disabled=false;
   out_note(recs.length,miss);
 }
+let view=null;
 function out_note(n,miss){
   document.getElementById("status").textContent=n+"譜面を読み込みました。* は譜面定数が未確定の譜面です。";
   if(miss.length) document.getElementById("unmatched").textContent="定数データと一致しなかった譜面("+miss.length+"件): "+miss.slice(0,30).join(" / ")+(miss.length>30?" …":"");
 }
 
-// ===== 起動 =====
-let charts=null;
+// ===== 画像書き出し =====
+const imgCache=new Map();
+function loadImg(url){
+  if(!url) return Promise.resolve(null);
+  if(!imgCache.has(url)) imgCache.set(url,new Promise(res=>{
+    const im=new Image(); im.crossOrigin="anonymous"; im.referrerPolicy="no-referrer";
+    im.onload=()=>res(im); im.onerror=()=>res(null); im.src=url;
+  }));
+  return imgCache.get(url);
+}
+const COLS=5, CW=200, CH=118, JS=84, GAP=10, PAD=20, HEAD=44, S=2;
+const rankMark=ts=>ts>=1007500?"SSS+":ts>=1000000?"SSS":ts>=990000?"SS":ts>=970000?"S":"";
+const MEDAL={FB:"#2a9d8f",FC:"#e9a23b",AB:"#d4a017","AB+":"#c0392b"};
+function fit(ctx,t,w){
+  if(ctx.measureText(t).width<=w) return t;
+  while(t.length>1&&ctx.measureText(t+"…").width>w) t=t.slice(0,-1);
+  return t+"…";
+}
+function medal(ctx,txt,x,y){
+  ctx.fillStyle=MEDAL[txt]||"#555"; ctx.beginPath(); ctx.roundRect(x,y,txt.length>2?30:24,15,4); ctx.fill();
+  ctx.fillStyle="#fff"; ctx.font="bold 10px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText(txt,x+(txt.length>2?15:12),y+8);
+}
+function drawCard(ctx,x,y,rank,r,mode,img){
+  ctx.fillStyle="#fff"; ctx.fillRect(x,y,CW,CH);
+  ctx.fillStyle=r?"#6b2fb3":"#c3c6cf"; ctx.fillRect(x,y,3,CH);
+  ctx.fillStyle=r?"#6b2fb3":"#c3c6cf"; ctx.beginPath();
+  ctx.moveTo(x,y); ctx.lineTo(x+46,y); ctx.lineTo(x+38,y+26); ctx.lineTo(x,y+26); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#fff"; ctx.font="italic bold 17px sans-serif"; ctx.textAlign="left"; ctx.textBaseline="middle";
+  ctx.fillText(String(rank),x+8,y+14);
+  if(!r) return;
+  const jx=x+CW-JS-4, jy=y+4;
+  if(img) ctx.drawImage(img,jx,jy,JS,JS); else { ctx.fillStyle="#d9dce3"; ctx.fillRect(jx,jy,JS,JS); }
+  // 左: 定数 → レート
+  ctx.textAlign="left"; ctx.fillStyle="#222"; ctx.font="15px sans-serif"; ctx.fillText(r.c.toFixed(1),x+10,y+42);
+  ctx.fillStyle="#777"; ctx.font="9px sans-serif"; ctx.fillText("▼",x+14,y+57);
+  ctx.fillStyle="#000"; ctx.font="bold 18px sans-serif";
+  ctx.fillText(fl3(mode==="ts"?r.tsr:r.psr).toFixed(3),x+8,y+76);
+  // ジャケット上: マーク・スコア
+  ctx.fillStyle="rgba(0,0,0,.72)"; ctx.fillRect(jx,jy+JS-30,JS,30);
+  ctx.textAlign="right"; ctx.textBaseline="middle";
+  ctx.fillStyle="#fff"; ctx.font="bold 12px sans-serif";
+  if(mode==="ts"){
+    ctx.fillText(r.ts.toLocaleString(),jx+JS-4,jy+JS-21);
+    ctx.fillStyle="#f5c542"; ctx.font="bold 12px sans-serif"; ctx.fillText(rankMark(r.ts),jx+JS-4,jy+JS-8);
+    let mx=jx+3; if(r.fb==="FB"){ medal(ctx,"FB",mx,jy+3); mx+=27; } if(r.ab){ medal(ctx,r.ab,mx,jy+3); }
+  }else{
+    ctx.fillText(r.pl.toLocaleString()+" / "+r.plMax.toLocaleString(),jx+JS-4,jy+JS-21);
+    ctx.fillStyle="#f5c542"; ctx.font="bold 12px sans-serif"; ctx.fillText("★".repeat(r.st),jx+JS-4,jy+JS-8);
+  }
+  if(mode==="ps"){ ctx.textAlign="left"; ctx.fillStyle="#d4a017"; ctx.font="bold 13px sans-serif"; ctx.fillText("★"+r.st,x+10,y+57); }
+  // 区切り線とタイトル
+  ctx.fillStyle="#d0d3db"; ctx.fillRect(x+6,y+CH-26,CW-12,1);
+  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle="#222"; ctx.font="bold 12px sans-serif";
+  ctx.fillText(fit(ctx,r.title,CW-16),x+8,y+CH-12);
+}
+async function exportImage(kind){
+  if(!view) return;
+  const secs = kind==="ts"
+    ? [["旧曲 TSレート上位50",view.old,50,"ts"],["最新バージョン TSレート上位10",view.nw,10,"ts"]]
+    : [["PSレート上位50",view.ps,50,"ps"]];
+  const st=document.getElementById("status"); st.textContent="画像を作成中…";
+  const imgs=new Map();
+  await Promise.all(secs.flatMap(s=>s[1]).map(async r=>imgs.set(r,await loadImg(r.jk))));
+  const failed=[...imgs.entries()].filter(([r,im])=>r.jk&&!im).length;
+
+  const W=PAD*2+COLS*CW+(COLS-1)*GAP;
+  const H=PAD*2+secs.reduce((h,s)=>h+HEAD+Math.ceil(s[2]/COLS)*(CH+GAP),0);
+  const cv=document.createElement("canvas"); cv.width=W*S; cv.height=H*S;
+  const ctx=cv.getContext("2d"); ctx.scale(S,S);
+  ctx.fillStyle="#eceef3"; ctx.fillRect(0,0,W,H);
+  let y=PAD;
+  secs.forEach(([title,arr,n,mode])=>{
+    ctx.fillStyle="#2f9e44"; ctx.beginPath(); ctx.roundRect(PAD,y,260,32,4); ctx.fill();
+    ctx.fillStyle="#fff"; ctx.font="bold 17px sans-serif"; ctx.textAlign="left"; ctx.textBaseline="middle";
+    ctx.fillText(title,PAD+12,y+17);
+    y+=HEAD;
+    for(let i=0;i<n;i++){
+      const cx=PAD+(i%COLS)*(CW+GAP), cy=y+Math.floor(i/COLS)*(CH+GAP);
+      drawCard(ctx,cx,cy,i+1,arr[i],mode,arr[i]?imgs.get(arr[i]):null);
+    }
+    y+=Math.ceil(n/COLS)*(CH+GAP);
+  });
+  try{
+    cv.toBlob(b=>{
+      const a=document.createElement("a"); a.href=URL.createObjectURL(b);
+      a.download=kind==="ts"?"ongeki_ts60.png":"ongeki_ps50.png"; a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    },"image/png");
+    st.textContent=failed?("画像を保存しました。ジャケット "+failed+" 枚は読み込めず灰色で表示しています。"):"画像を保存しました。";
+  }catch(e){ st.textContent="画像の保存に失敗しました: "+e; }
+}
+document.getElementById("dlTs").addEventListener("click",()=>exportImage("ts"));
+document.getElementById("dlPs").addEventListener("click",()=>exportImage("ps"));
+
 async function fromHash(){
   const m = location.hash.match(/^#([zc])=([\w-]+)$/);
   if(!m) return null;
-  let s = m[2].replace(/-/g,"+").replace(/_/g,"/");
-  while(s.length % 4) s += "=";
-  const bytes = Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  let b = m[2].replace(/-/g,"+").replace(/_/g,"/");
+  while(b.length % 4) b += "=";
+  const bytes = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
   let buf = bytes;
   if(m[1] === "z"){
     const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -205,6 +319,8 @@ async function fromHash(){
   return new TextDecoder().decode(buf);
 }
 
+// ===== 起動 =====
+let charts=null;
 async function init(){
   const st=document.getElementById("status");
   try{
@@ -218,7 +334,7 @@ async function init(){
     if(fromUrl){
       saved = fromUrl;
       try{ localStorage.setItem(STORE_KEY, fromUrl); }catch(_){}
-      history.replaceState(null,"",location.pathname+location.search);  // 長いハッシュをURLから消す
+      history.replaceState(null,"",location.pathname+location.search);
     }
   }catch(e){ st.textContent="転送データを読み込めませんでした: "+e; }
 
