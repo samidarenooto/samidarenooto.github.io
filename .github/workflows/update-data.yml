@@ -1,0 +1,30 @@
+name: Update ongeki_record.json
+
+on:
+  schedule:
+    - cron: "0 8 * * 4"   # 毎週木曜日 JST 17:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download
+        run: |
+          curl -fsSL "https://reiwa.f5.si/ongeki_record.json" -o tmp.json
+          sed -i '1s/^\xEF\xBB\xBF//' tmp.json
+          jq -e 'type=="array" and length>0' tmp.json > /dev/null
+          mv tmp.json ongeki_record.json
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ongeki_record.json
+          git diff --cached --quiet || git commit -m "update ongeki_record.json"
+          git push
