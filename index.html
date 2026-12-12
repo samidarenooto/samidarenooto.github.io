@@ -27,6 +27,20 @@ td.rate{font-weight:700;color:var(--acc)}
 .EXPERT{color:#c0392b}.MASTER{color:#8e44ad}.LUNATIC{color:#7a7f8c}.ADVANCED{color:#d68910}.BASIC{color:#27864e}
 .warn{color:var(--warn);font-size:.85rem}
 button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;min-width:860px;padding:10px;background:var(--bg)}
+.card{position:relative;display:grid;grid-template-columns:1fr 84px;gap:2px 6px;background:var(--card);border:1px solid var(--line);border-left:3px solid #6b2fb3;padding:4px 4px 6px 8px;min-width:0}
+.card.empty{border-left-color:var(--line);min-height:118px;opacity:.55}
+.rk{position:absolute;left:-3px;top:-1px;background:#6b2fb3;color:#fff;font:italic 700 15px/24px sans-serif;padding:0 12px 0 8px;clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}
+.card.empty .rk{background:var(--line)}
+.nums{display:flex;flex-direction:column;justify-content:center;padding-top:20px;font-variant-numeric:tabular-nums}
+.cst{font-size:.95rem}.arw{font-size:.6rem;color:var(--sub);padding-left:4px}.rt{font-size:1.15rem;font-weight:700}.stars{font-size:.85rem;color:#d4a017;font-weight:700}
+.jk{position:relative;width:84px;height:84px;background:var(--line)}
+.jk>img{width:84px;height:84px;display:block}
+.jk .bar{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);color:#fff;text-align:right;font:700 11px/15px sans-serif;padding:0 4px}
+.jk .mk{color:#f5c542}
+.jk .bd{position:absolute;left:3px;top:3px;display:flex;gap:3px}
+.jk .m{color:#fff;font:700 10px/15px sans-serif;padding:0 5px;border-radius:4px}
+.nm{grid-column:1/3;border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttl{display:flex;align-items:center;gap:8px}
 .ttl img{flex:none;width:40px;height:40px;border-radius:3px;background:var(--line)}
 </style>
@@ -38,6 +52,7 @@ button:disabled{opacity:.4;cursor:default}
 <div class="bar">
   <label>CSVを選択 <input type="file" id="file" accept=".csv,text/csv"></label>
   <button id="clear" type="button">保存済みCSVを削除</button>
+  <label><input type="checkbox" id="asTable"> 表形式で表示</label>
   <button id="dlTs" type="button" disabled>TS 60曲を画像で保存</button>
   <button id="dlPs" type="button" disabled>PS 50曲を画像で保存</button>
   <span id="status" class="cap"></span>
@@ -48,8 +63,9 @@ button:disabled{opacity:.4;cursor:default}
 <script>
 // ===== 設定 =====
 const DATA_URL = "./ongeki_record.json";
-// ジャケット画像の置き場所。reiwa JSON の img と公式 music.json の image_url は同じ値（拡張子 .png を付ける）
-const IMG_BASE = "https://ongeki.sega.jp/assets/image/music/";
+// ジャケット画像: reiwa JSON の img と公式 music.json の image_url は同じ値（拡張子 .png を付ける）
+const IMG_LOCAL  = "./jackets/";                                      // GitHub Actions でコピーした画像（画像保存はこちらが確実）
+const IMG_REMOTE = "https://ongeki-net.com/ongeki-mobile/img/music/"; // 公式（表示のみ。保存時はCORSで読めない場合あり）
 const LATEST_OVERRIDE = null;          // 例: ["bright MEMORY Act.3"] のように指定すると最新バージョンを固定できる
 const DIFF = {BASIC:"BAS",ADVANCED:"ADV",EXPERT:"EXP",MASTER:"MAS",LUNATIC:"LUN"};
 const STORE_KEY = "ongeki_csv_v1";
@@ -129,12 +145,50 @@ function table(title,cap,cols,rows){
   });
   w.append(t); out.append(w);
 }
+function card(r,rank,mode){
+  const c=el("div",null,"card"+(r?"":" empty"));
+  c.append(el("span",String(rank),"rk"));
+  if(!r) return c;
+  const nums=el("div",null,"nums");
+  nums.append(el("span",r.c.toFixed(1),"cst"));
+  nums.append(mode==="ts"?el("span","▼","arw"):el("span","★"+r.st,"stars"));
+  nums.append(el("span",fl3(mode==="ts"?r.tsr:r.psr).toFixed(3),"rt"));
+  const jk=el("div",null,"jk");
+  jk.append(jacketImg(r));
+  const bar=el("div",null,"bar");
+  bar.append(el("div",mode==="ts"?r.ts.toLocaleString():r.pl.toLocaleString()+" / "+r.plMax.toLocaleString()),
+             el("div",mode==="ts"?rankMark(r.ts):"★".repeat(r.st),"mk"));
+  jk.append(bar);
+  if(mode==="ts"){
+    const bd=el("div",null,"bd");
+    [r.fb==="FB"?"FB":"",r.ab].filter(Boolean).forEach(t=>{ const m=el("span",t,"m"); m.style.background=MEDAL[t]||"#555"; bd.append(m); });
+    jk.append(bd);
+  }
+  c.append(nums,jk,el("div",r.title+(r.unk?" *":""),"nm"));
+  return c;
+}
+function cards(title,cap,rows,n,mode){
+  const out=document.getElementById("out");
+  out.append(el("h2",title),el("p",cap,"cap"));
+  const w=el("div",null,"wrap"), g=el("div",null,"grid");
+  for(let i=0;i<n;i++) g.append(card(rows[i],i+1,mode));
+  w.append(g); out.append(w);
+}
+function show(title,cap,cols,rows,n,mode){
+  if(document.getElementById("asTable").checked) table(title,cap,cols,rows);
+  else cards(title,cap,rows,n,mode);
+}
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 function summary(rows,key){ return rows.length ? `合計 ${fl3(sum(rows,r=>r[key])).toFixed(3)} / 平均 ${fl3(sum(rows,r=>r[key])/rows.length).toFixed(3)}（${rows.length}曲）` : "対象曲なし"; }
 
+function jacketImg(r){
+  const im=el("img"); im.alt=""; im.loading="lazy"; im.referrerPolicy="no-referrer";
+  im.onerror=()=>{ if(!im.dataset.f){ im.dataset.f="1"; im.src=r.jr; } };
+  im.src=r.jk||r.jr; return im;
+}
 function titleNode(r){
   const w=el("span",null,"ttl");
-  if(r.jk){ const im=el("img"); im.src=r.jk; im.alt=""; im.loading="lazy"; im.referrerPolicy="no-referrer"; w.append(im); }
+  if(r.jk) w.append(jacketImg(r));
   w.append(document.createTextNode(r.title+(r.unk?" *":"")));
   return w;
 }
@@ -181,7 +235,7 @@ function render(csvText, charts){
     const list=map.get(norm(title)+"|"+(DIFF[dName]||dName));
     if(!list){ miss.push(title+" ("+dName+")"); return; }
     const ch=list.find(c=>levelLabel(c.level)===level)||list[0];
-    const o={title,diff:dName,c:ch.const,unk:ch.is_unknown===1,ver:ch.version,jk:ch.img?IMG_BASE+ch.img+".png":"",
+    const o={title,diff:dName,c:ch.const,unk:ch.is_unknown===1,ver:ch.version,jk:ch.img?IMG_LOCAL+ch.img+".png":"",jr:ch.img?IMG_REMOTE+ch.img+".png":"",
       ts:num(tech),fb:(fb||"").toUpperCase(),ab:normAB(ab),pl:num(pl),plMax:num(plMax)};
     o.isNew=latest.has(ch.version);
     o.tsr=o.ts>0?tsRate(o.ts,o.c,o.fb,o.ab):0;
@@ -196,15 +250,15 @@ function render(csvText, charts){
   const psTop=recs.filter(r=>r.st>0).sort(by("psr","pl")).slice(0,50);
 
   const lv=[...latest].map(v=>v||"(無印)").join(", ");
-  table("旧曲 TSレート上位50","最新バージョン以外の譜面。"+summary(oldTop,"tsr"),tsCols,oldTop);
-  table("最新バージョン TSレート上位10","最新バージョン: "+lv+"。"+summary(newTop,"tsr"),tsCols,newTop);
-  table("PSレート上位50（全バージョン）","☆は達成率94/95/96/97/98%以上で1〜5。"+summary(psTop,"psr"),psCols,psTop);
-  view={old:oldTop,nw:newTop,ps:psTop};
+  show("旧曲 TSレート上位50","最新バージョン以外の譜面。"+summary(oldTop,"tsr"),tsCols,oldTop,50,"ts");
+  show("最新バージョン TSレート上位10","最新バージョン: "+lv+"。"+summary(newTop,"tsr"),tsCols,newTop,10,"ts");
+  show("PSレート上位50（全バージョン）","☆は達成率94/95/96/97/98%以上で1〜5。"+summary(psTop,"psr"),psCols,psTop,50,"ps");
+  view={old:oldTop,nw:newTop,ps:psTop}; lastCsv=csvText;
   document.getElementById("dlTs").disabled=false;
   document.getElementById("dlPs").disabled=false;
   out_note(recs.length,miss);
 }
-let view=null;
+let view=null, lastCsv=null;
 function out_note(n,miss){
   document.getElementById("status").textContent=n+"譜面を読み込みました。* は譜面定数が未確定の譜面です。";
   if(miss.length) document.getElementById("unmatched").textContent="定数データと一致しなかった譜面("+miss.length+"件): "+miss.slice(0,30).join(" / ")+(miss.length>30?" …":"");
@@ -245,7 +299,7 @@ function drawCard(ctx,x,y,rank,r,mode,img){
   if(img) ctx.drawImage(img,jx,jy,JS,JS); else { ctx.fillStyle="#d9dce3"; ctx.fillRect(jx,jy,JS,JS); }
   // 左: 定数 → レート
   ctx.textAlign="left"; ctx.fillStyle="#222"; ctx.font="15px sans-serif"; ctx.fillText(r.c.toFixed(1),x+10,y+42);
-  ctx.fillStyle="#777"; ctx.font="9px sans-serif"; ctx.fillText("▼",x+14,y+57);
+  if(mode==="ts"){ ctx.fillStyle="#777"; ctx.font="9px sans-serif"; ctx.fillText("▼",x+14,y+57); }
   ctx.fillStyle="#000"; ctx.font="bold 18px sans-serif";
   ctx.fillText(fl3(mode==="ts"?r.tsr:r.psr).toFixed(3),x+8,y+76);
   // ジャケット上: マーク・スコア
@@ -273,7 +327,7 @@ async function exportImage(kind){
     : [["PSレート上位50",view.ps,50,"ps"]];
   const st=document.getElementById("status"); st.textContent="画像を作成中…";
   const imgs=new Map();
-  await Promise.all(secs.flatMap(s=>s[1]).map(async r=>imgs.set(r,await loadImg(r.jk))));
+  await Promise.all(secs.flatMap(s=>s[1]).map(async r=>imgs.set(r,(await loadImg(r.jk))||(await loadImg(r.jr)))));
   const failed=[...imgs.entries()].filter(([r,im])=>r.jk&&!im).length;
 
   const W=PAD*2+COLS*CW+(COLS-1)*GAP;
@@ -302,6 +356,7 @@ async function exportImage(kind){
     st.textContent=failed?("画像を保存しました。ジャケット "+failed+" 枚は読み込めず灰色で表示しています。"):"画像を保存しました。";
   }catch(e){ st.textContent="画像の保存に失敗しました: "+e; }
 }
+document.getElementById("asTable").addEventListener("change",()=>{ if(lastCsv&&charts) render(lastCsv,charts); });
 document.getElementById("dlTs").addEventListener("click",()=>exportImage("ts"));
 document.getElementById("dlPs").addEventListener("click",()=>exportImage("ps"));
 
