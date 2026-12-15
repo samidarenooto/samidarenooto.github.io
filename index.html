@@ -349,7 +349,7 @@ async function buildImage(kind){
   const secs = kind==="ts"
     ? [["ベスト枠TOP50",view.old,50,"ts"],["新枠TOP10",view.nw,10,"ts"]]
     : [["P枠TOP50",view.ps,50,"ps"]];
-  const banner = kind==="ts" ? [["ベスト枠平均",view.bAvg],["新枠平均",view.nAvg]] : [["P枠平均",view.pAvg]];
+  const banner = kind==="ts" ? [["RATING",view.total],["ベスト枠平均",view.bAvg],["新枠平均",view.nAvg]] : [["RATING",view.total],["P枠平均",view.pAvg]];
   const st=document.getElementById("status"); st.textContent="画像を作成中…";
   const imgs=new Map();
   await Promise.all(secs.flatMap(s=>s[1]).map(async r=>imgs.set(r,(await loadImg(r.jk))||(await loadImg(r.jr)))));
