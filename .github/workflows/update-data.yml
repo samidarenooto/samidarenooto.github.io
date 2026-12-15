@@ -1,9 +1,9 @@
 name: Update data
 
 on:
-  schedule:
-    - cron: "0 20 * * *"   # 毎日 JST 05:00
-  workflow_dispatch:        # 手動実行も可能
+   schedule:
+    - cron: "0 8 * * 4"   # 毎週木曜日 JST 17:00
+  workflow_dispatch:
 
 permissions:
   contents: write
