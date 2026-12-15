@@ -106,23 +106,28 @@ function parseCSV(t){
 }
 
 // ===== レート計算 =====
-function tsRate(ts, c, fb, ab){
-  const pts=[[1010000,c+2],[1007500,c+1.75],[1000000,c+1.25],[990000,c+0.75],[970000,c],[900000,c-4],[800000,c-6],[500000,0]];
+// 曲別レートは 1/1000 単位の整数で返す（小数第4位以下は切り捨て）。float誤差を避けるため整数で計算する
+function tsRate(ts, cK, fb, ab){            // cK: 譜面定数×1000
+  const pts=[[1010000,cK+2000],[1007500,cK+1750],[1000000,cK+1250],[990000,cK+750],[970000,cK],[900000,cK-4000],[800000,cK-6000],[500000,0]];
   let base=0;
   if(ts>=pts[0][0]) base=pts[0][1];
   else if(ts>pts[7][0]){
     for(let i=0;i<7;i++){
-      const hi=pts[i], lo=pts[i+1];
-      if(ts<=hi[0]&&ts>=lo[0]){ base=lo[1]+(hi[1]-lo[1])*(ts-lo[0])/(hi[0]-lo[0]); break; }
+      const ht=pts[i][0], hv=pts[i][1], lt=pts[i+1][0], lv=pts[i+1][1];
+      if(ts<=ht&&ts>=lt){ const d=ht-lt; base=Math.floor((lv*d+(hv-lv)*(ts-lt))/d); break; }
     }
   }
   base=Math.max(0,base);
   let b=0;
-  if(ts>=1007500) b+=0.3; else if(ts>=1000000) b+=0.2; else if(ts>=990000) b+=0.1;
-  if(fb==="FB") b+=0.05;
-  if(ab==="FC") b+=0.1; else if(ab==="AB") b+=0.3; else if(ab==="AB+") b+=0.35;
+  if(ts>=1007500) b+=300; else if(ts>=1000000) b+=200; else if(ts>=990000) b+=100;
+  if(fb==="FB") b+=50;
+  if(ab==="FC") b+=100; else if(ab==="AB") b+=300; else if(ab==="AB+") b+=350;
   return base+b;
 }
+// PSレート = ☆ × 定数² ÷ 1000（定数を100倍した整数で計算し、小数第4位以下を切り捨て）
+const psRate=(st,c)=>{ const h=Math.round(c*100); return Math.floor(st*h*h/10000); };
+const pad=(n,w)=>String(n).padStart(w,"0");
+const fmt3=k=>Math.floor(k/1000)+"."+pad(k%1000,3);                       // 1/1000単位 → 小数3桁
 function stars(p,m){
   if(!m) return 0;
   const th=[98,97,96,95,94];
@@ -162,7 +167,7 @@ function card(r,rank,mode){
   const nums=el("div",null,"nums");
   nums.append(el("span",r.c.toFixed(1),"cst"));
   nums.append(mode==="ts"?el("span","▼","arw"):el("span","★"+r.st,"stars"));
-  nums.append(el("span",fl3(mode==="ts"?r.tsr:r.psr).toFixed(3),"rt"));
+  nums.append(el("span",fmt3(mode==="ts"?r.tsr:r.psr),"rt"));
   const jk=el("div",null,"jk");
   jk.append(jacketImg(r));
   const sub=el("div",null,"sub");
@@ -188,10 +193,9 @@ function show(title,cap,cols,rows,n,mode){
   else cards(title,cap,rows,n,mode);
 }
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
-// 曲別レートは小数第3位で切り捨てた値を 1/1000 単位の整数で合計する
-const kSum=(a,key)=>a.reduce((s,r)=>s+Math.round(fl3(r[key])*1000),0);
-const fmtK=k=>(k/1000).toFixed(3);
-const avgK=k=>fmtK(Math.floor(k/50));   // ÷50 して小数第3位で切り捨て
+// 曲別レート(1/1000単位の整数)を合計する
+const kSum=(a,key)=>a.reduce((s,r)=>s+r[key],0);
+const fmtK=fmt3;
 function summary(rows,key){ return rows.length ? "合計 "+fmtK(kSum(rows,key))+"（"+rows.length+"曲）" : "対象曲なし"; }
 
 function jacketImg(r){
@@ -213,7 +217,7 @@ const tsCols=[
   {h:"TS",v:r=>r.ts.toLocaleString()},
   {h:"FB",v:r=>r.fb},
   {h:"AB/FC",v:r=>r.ab},
-  {h:"TSレート",v:r=>fl3(r.tsr).toFixed(3),cell:()=>"rate"}
+  {h:"TSレート",v:r=>fmt3(r.tsr),cell:()=>"rate"}
 ];
 const psCols=[
   {h:"#",v:(r,i)=>i+1},
@@ -223,7 +227,7 @@ const psCols=[
   {h:"プラチナ",v:r=>r.pl.toLocaleString()+" / "+r.plMax.toLocaleString()},
   {h:"達成率",v:r=>(r.pl/r.plMax*100).toFixed(2)+"%"},
   {h:"☆",v:r=>r.st},
-  {h:"PSレート",v:r=>fl3(r.psr).toFixed(3),cell:()=>"rate"}
+  {h:"PSレート",v:r=>fmt3(r.psr),cell:()=>"rate"}
 ];
 
 function render(csvText, charts){
@@ -251,9 +255,9 @@ function render(csvText, charts){
     const o={title,diff:dName,c:ch.const,unk:ch.is_unknown===1,ver:ch.version,jk:ch.img?IMG_LOCAL+ch.img+".png":"",jr:ch.img?IMG_REMOTE+ch.img+".png":"",
       ts:num(tech),fb:(fb||"").toUpperCase(),ab:normAB(ab),pl:num(pl),plMax:num(plMax)};
     o.isNew=latest.has(ch.version);
-    o.tsr=o.ts>0?tsRate(o.ts,o.c,o.fb,o.ab):0;
+    o.tsr=o.ts>0?tsRate(o.ts,Math.round(o.c*1000),o.fb,o.ab):0;
     o.st=stars(o.pl,o.plMax);
-    o.psr=o.st*o.c*o.c/1000;
+    o.psr=psRate(o.st,o.c);
     recs.push(o);
   });
 
@@ -264,14 +268,19 @@ function render(csvText, charts){
 
   const lv=[...latest].map(v=>v||"(無印)").join(", ");
   const kb=kSum(oldTop,"tsr"), kn=kSum(newTop,"tsr"), kp=kSum(psTop,"psr");
-  const total=avgK(kb+kn+kp), pAvg=avgK(kp);
+  // 寄与値（1/1000単位の整数・各段階で切り捨て）
+  const cB=Math.floor(kb/50);                                              // ベスト枠: 50曲の平均を切り捨て
+  const cP=Math.floor(kp/50);                                              // P枠: 50曲の平均を切り捨て
+  const cN=Math.floor(newTop.reduce((s,r)=>s+Math.floor(r.tsr/5),0)/10);   // 新枠: 1曲ごとに÷5して切り捨て、10曲の平均を切り捨て
+  const total=fmt3(cN+cB+cP);                                              // RATING = 3つの寄与値の和
+  const bAvg=fmt3(cB), nAvg=fmt3(Math.floor(kn/10)), pAvg=fmt3(cP);        // 画像用: 各枠の平均値（新枠は10曲の平均）
   const rt=document.getElementById("rating"); rt.replaceChildren();
   rt.append(el("span","レーティング","rl"), el("span",total,"rv"),
-    el("span","= (ベスト枠 "+fmtK(kb)+" + 新枠 "+fmtK(kn)+" + P枠 "+fmtK(kp)+") ÷ 50　／　P枠平均 "+pAvg,"cap"));
+    el("span","= 新枠 "+fmt3(cN)+" + ベスト枠 "+fmt3(cB)+" + P枠 "+fmt3(cP)+"（各枠のレート寄与値）","cap"));
   show("ベスト枠TOP50","最新バージョン以外の譜面。"+summary(oldTop,"tsr"),tsCols,oldTop,50,"ts");
   show("新枠TOP10","最新バージョン: "+lv+"。"+summary(newTop,"tsr"),tsCols,newTop,10,"ts");
   show("P枠TOP50","全バージョン対象。☆は達成率94/95/96/97/98%以上で1〜5。"+summary(psTop,"psr"),psCols,psTop,50,"ps");
-  view={old:oldTop,nw:newTop,ps:psTop,total,pAvg}; lastCsv=csvText;
+  view={old:oldTop,nw:newTop,ps:psTop,total,bAvg,nAvg,pAvg}; lastCsv=csvText;
   document.getElementById("dlTs").disabled=false;
   document.getElementById("dlPs").disabled=false;
   out_note(recs.length,miss);
@@ -319,7 +328,7 @@ function drawCard(ctx,x,y,rank,r,mode,img){
   ctx.textAlign="left"; ctx.fillStyle="#222"; ctx.font="15px sans-serif"; ctx.fillText(r.c.toFixed(1),x+10,y+42);
   if(mode==="ts"){ ctx.fillStyle="#777"; ctx.font="9px sans-serif"; ctx.fillText("▼",x+14,y+57); }
   ctx.fillStyle="#000"; ctx.font="bold 18px sans-serif";
-  ctx.fillText(fl3(mode==="ts"?r.tsr:r.psr).toFixed(3),x+8,y+76);
+  ctx.fillText(fmt3(mode==="ts"?r.tsr:r.psr),x+8,y+76);
   // ジャケットの下: スコア・ランク
   const sy=jy+JS+11, mk=mode==="ts"?rankMark(r.ts):"★".repeat(r.st);
   const sc=mode==="ts"?r.ts.toLocaleString():r.pl.toLocaleString()+" / "+r.plMax.toLocaleString();
@@ -340,7 +349,7 @@ async function buildImage(kind){
   const secs = kind==="ts"
     ? [["ベスト枠TOP50",view.old,50,"ts"],["新枠TOP10",view.nw,10,"ts"]]
     : [["P枠TOP50",view.ps,50,"ps"]];
-  const banner = kind==="ts" ? ["レーティング",view.total] : ["P枠平均",view.pAvg];
+  const banner = kind==="ts" ? [["ベスト枠平均",view.bAvg],["新枠平均",view.nAvg]] : [["P枠平均",view.pAvg]];
   const st=document.getElementById("status"); st.textContent="画像を作成中…";
   const imgs=new Map();
   await Promise.all(secs.flatMap(s=>s[1]).map(async r=>imgs.set(r,(await loadImg(r.jk))||(await loadImg(r.jr)))));
@@ -353,10 +362,12 @@ async function buildImage(kind){
   const ctx=cv.getContext("2d"); ctx.scale(S,S);
   ctx.fillStyle="#eceef3"; ctx.fillRect(0,0,W,H);
   ctx.fillStyle="#2b1b4a"; ctx.beginPath(); ctx.roundRect(PAD,PAD,W-PAD*2,46,6); ctx.fill();
-  ctx.textBaseline="middle"; ctx.textAlign="left"; ctx.fillStyle="#fff"; ctx.font="bold 16px sans-serif";
-  ctx.fillText(banner[0],PAD+16,PAD+24);
-  const lw=ctx.measureText(banner[0]).width;
-  ctx.fillStyle="#f5c542"; ctx.font="bold 30px sans-serif"; ctx.fillText(banner[1],PAD+16+lw+16,PAD+24);
+  ctx.textBaseline="middle"; ctx.textAlign="left";
+  let bx=PAD+16;
+  banner.forEach(([lab,val])=>{
+    ctx.fillStyle="#fff"; ctx.font="bold 16px sans-serif"; ctx.fillText(lab,bx,PAD+24); bx+=ctx.measureText(lab).width+12;
+    ctx.fillStyle="#f5c542"; ctx.font="bold 30px sans-serif"; ctx.fillText(val,bx,PAD+24); bx+=ctx.measureText(val).width+48;
+  });
   let y=PAD+BANNER;
   secs.forEach(([title,arr,n,mode])=>{
     ctx.fillStyle="#2f9e44"; ctx.beginPath(); ctx.roundRect(PAD,y,260,32,4); ctx.fill();
