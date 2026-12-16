@@ -65,6 +65,7 @@ button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
 </div>
 <div id="preview" hidden>
   <div class="bar"><strong id="pvTitle"></strong><button id="pvSave" type="button">画像を保存</button><button id="pvClose" type="button" class="sec">閉じる</button><span id="pvNote" class="cap"></span></div>
+  <p class="cap">スマホでは、下の画像を長押しして「写真に追加」（または「画像を保存」）でも保存できます。</p>
   <div id="pvBox" class="pvbox"></div>
 </div>
 <div id="out"></div>
@@ -162,8 +163,10 @@ function table(title,cap,cols,rows){
 }
 function card(r,rank,mode){
   const c=el("div",null,"card"+(r?"":" empty"));
-  c.append(el("span",String(rank),"rk"));
+  const rk=el("span",String(rank),"rk"); c.append(rk);
   if(!r) return c;
+  const dc=diffCol(r);
+  rk.style.background=dc[0]; rk.style.color=dc[1]; c.style.borderLeftColor=dc[2];
   const nums=el("div",null,"nums");
   nums.append(el("span",r.c.toFixed(1),"cst"));
   nums.append(mode==="ts"?el("span","▼","arw"):el("span","★"+r.st,"stars"));
@@ -303,7 +306,17 @@ function loadImg(url){
 }
 const COLS=5, CW=200, CH=134, JS=84, GAP=10, PAD=20, HEAD=44, S=2;
 const rankMark=ts=>ts>=1007500?"SSS+":ts>=1000000?"SSS":ts>=990000?"SS":ts>=970000?"S":"";
-const MEDAL={FB:"#2a9d8f",FC:"#e9a23b",AB:"#d4a017","AB+":"#c0392b"};
+// FB=青 / FC=緑 / AB=橙 / AB+=ピンク（色相を離して区別しやすくする）
+const MEDAL={FB:"#1e88e5",FC:"#2f9e44",AB:"#f08c00","AB+":"#e03177"};
+// 順位バッジの色: [背景, 文字, 左線]。MASTERは紫（従来どおり）
+const DIFFCOL={
+  BASIC:["#2e9e57","#fff","#2e9e57"],
+  ADVANCED:["#f2c230","#3a2f00","#f2c230"],
+  EXPERT:["#d63a3a","#fff","#d63a3a"],
+  MASTER:["#6b2fb3","#fff","#6b2fb3"],
+  LUNATIC:["#ececf4","#444","#b4b4c8"]
+};
+const diffCol=r=>DIFFCOL[r&&r.diff]||DIFFCOL.MASTER;
 function fit(ctx,t,w){
   if(ctx.measureText(t).width<=w) return t;
   while(t.length>1&&ctx.measureText(t+"…").width>w) t=t.slice(0,-1);
@@ -316,10 +329,11 @@ function medal(ctx,txt,x,y){
 }
 function drawCard(ctx,x,y,rank,r,mode,img){
   ctx.fillStyle="#fff"; ctx.fillRect(x,y,CW,CH);
-  ctx.fillStyle=r?"#6b2fb3":"#c3c6cf"; ctx.fillRect(x,y,3,CH);
-  ctx.fillStyle=r?"#6b2fb3":"#c3c6cf"; ctx.beginPath();
+  const dc=r?diffCol(r):["#c3c6cf","#fff","#c3c6cf"];
+  ctx.fillStyle=dc[2]; ctx.fillRect(x,y,3,CH);
+  ctx.fillStyle=dc[0]; ctx.beginPath();
   ctx.moveTo(x,y); ctx.lineTo(x+46,y); ctx.lineTo(x+38,y+26); ctx.lineTo(x,y+26); ctx.closePath(); ctx.fill();
-  ctx.fillStyle="#fff"; ctx.font="italic bold 17px sans-serif"; ctx.textAlign="left"; ctx.textBaseline="middle";
+  ctx.fillStyle=dc[1]; ctx.font="italic bold 17px sans-serif"; ctx.textAlign="left"; ctx.textBaseline="middle";
   ctx.fillText(String(rank),x+8,y+14);
   if(!r) return;
   const jx=x+CW-JS-4, jy=y+4;
@@ -380,24 +394,34 @@ async function buildImage(kind){
     }
     y+=Math.ceil(n/COLS)*(CH+GAP);
   });
-  built={cv,kind};
-  cv.style.cssText="width:100%;height:auto;display:block";
-  document.getElementById("pvBox").replaceChildren(cv);
+  // canvas のままだと iPhone で長押し保存できないため、PNGの <img> に変換して表示する
+  let blob=null;
+  try{ blob=await new Promise(res=>cv.toBlob(res,"image/png")); }catch(e){}
+  if(!blob){ st.textContent="画像の作成に失敗しました（ジャケット画像の読み込み制限の可能性があります）。"; return; }
+  if(built&&built.url) URL.revokeObjectURL(built.url);
+  const url=URL.createObjectURL(blob);
+  const img=new Image(); img.src=url; img.alt=kind==="ts"?"ベスト枠・新枠":"P枠";
+  img.style.cssText="width:100%;height:auto;display:block";
+  built={blob,url,kind};
+  document.getElementById("pvBox").replaceChildren(img);
   document.getElementById("pvTitle").textContent=kind==="ts"?"プレビュー: ベスト枠＋新枠":"プレビュー: P枠";
   document.getElementById("pvNote").textContent=failed?("ジャケット "+failed+" 枚は読み込めず灰色で表示しています。"):"";
   const pv=document.getElementById("preview"); pv.hidden=false;
   pv.scrollIntoView({behavior:"smooth",block:"start"});
   st.textContent="";
 }
-function saveImage(){
+const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+async function saveImage(){
   if(!built) return;
-  try{
-    built.cv.toBlob(b=>{
-      const a=document.createElement("a"); a.href=URL.createObjectURL(b);
-      a.download=built.kind==="ts"?"ongeki_best_new.png":"ongeki_pframe.png"; a.click();
-      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-    },"image/png");
-  }catch(e){ document.getElementById("pvNote").textContent="画像の保存に失敗しました: "+e; }
+  const name=built.kind==="ts"?"ongeki_best_new.png":"ongeki_pframe.png";
+  // iPhone/iPad: 共有シートを開く（「画像を保存」で写真に保存できる）
+  if(isIOS&&navigator.canShare){
+    try{
+      const file=new File([built.blob],name,{type:"image/png"});
+      if(navigator.canShare({files:[file]})){ await navigator.share({files:[file]}); return; }
+    }catch(e){ if(e&&e.name==="AbortError") return; }
+  }
+  const a=document.createElement("a"); a.href=built.url; a.download=name; a.click();
 }
 document.getElementById("asTable").addEventListener("change",()=>{ if(lastCsv&&charts) render(lastCsv,charts); });
 document.getElementById("dlTs").addEventListener("click",()=>buildImage("ts"));
