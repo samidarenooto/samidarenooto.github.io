@@ -74,6 +74,19 @@
     return out;
   }
 
+  // プレイヤー名（ホーム画面の .name_block）を取得
+  var playerName = "";
+  status.textContent = "プレイヤー情報を取得中…";
+  try {
+    var hres = await fetch("https://ongeki-net.com/ongeki-mobile/home/", { credentials: "include" });
+    var hdoc = new DOMParser().parseFromString(await hres.text(), "text/html");
+    var nb = hdoc.querySelector(".name_block span");
+    if (nb) playerName = nb.textContent.trim();
+  } catch (e) {
+    console.error("プレイヤー名の取得失敗", e);
+  }
+  await new Promise(function (r) { setTimeout(r, 1000); });
+
   var origTitle = document.title;
   var rows = [];
   var seen = new Set();
@@ -137,5 +150,5 @@
   }
 
   await new Promise(function (r) { setTimeout(r, failed.length ? 2000 : 600); });
-  location.href = SITE + hash;
+  location.href = SITE + hash + (playerName ? "&n=" + encodeURIComponent(playerName) : "");
 })();
