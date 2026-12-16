@@ -5,46 +5,49 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>オンゲキ レーティング対象曲</title>
 <style>
-:root{--bg:#f6f7f9;--fg:#1d2330;--sub:#5d6678;--line:#d9dde5;--card:#fff;--acc:#1b6e8a;--warn:#a5481a}
-@media (prefers-color-scheme:dark){:root{--bg:#14171d;--fg:#e6e9ef;--sub:#9aa3b5;--line:#2c3340;--card:#1c2029;--acc:#5ec0dd;--warn:#e89a6c}}
+:root{color-scheme:dark;--bg:#07080b;--bg2:#0d0f15;--card:#11141b;--line:#222736;--fg:#e9ebf3;--sub:#8a91a6;--acc:#b794ff;--acc2:#ff7ac6;--warn:#ffa36b}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:20px 14px 60px}
-h1{font-size:1.3rem;margin:0 0 4px}
-h2{font-size:1.05rem;margin:32px 0 4px}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 380px at 50% -120px,#21163f 0,transparent 70%),var(--bg);color:var(--fg);font:15px/1.6 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:22px 14px 70px}
+.eyebrow{font-size:.7rem;letter-spacing:.3em;color:var(--acc);font-weight:700}
+.uname{display:block;width:100%;background:transparent;border:0;border-bottom:1px dashed var(--line);color:var(--fg);font:700 1.8rem/1.3 "Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;padding:2px 0;margin:2px 0 6px;border-radius:0}
+.uname::placeholder{color:#4a5066}
+h2{font-size:1.05rem;margin:34px 0 4px;padding-left:10px;border-left:4px solid var(--acc)}
 p.note,.cap{color:var(--sub);font-size:.85rem;margin:2px 0 8px}
-.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.bar{display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 button,input[type=file]{font:inherit;color:inherit}
-button{background:var(--acc);color:var(--bg);border:0;border-radius:4px;padding:6px 12px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--acc)}
+button{background:linear-gradient(135deg,#7c5cff,#ff5ca8);color:#fff;border:0;border-radius:999px;padding:7px 16px;cursor:pointer;font-weight:700}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+button:disabled{opacity:.35;cursor:default}
+button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
 th,td{padding:5px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th{font-weight:600;font-size:.82rem;color:var(--sub);background:var(--bg)}
+th{font-weight:600;font-size:.82rem;color:var(--sub);background:var(--bg2)}
 td.t,th.t{text-align:left;white-space:normal;min-width:180px}
 tr:last-child td{border-bottom:0}
 td.rate{font-weight:700;color:var(--acc)}
-.EXPERT{color:#c0392b}.MASTER{color:#8e44ad}.LUNATIC{color:#7a7f8c}.ADVANCED{color:#d68910}.BASIC{color:#27864e}
-.warn{color:var(--warn);font-size:.85rem}
-button:disabled{opacity:.4;cursor:default}
-.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;min-width:860px;padding:10px;background:var(--bg)}
-.card{position:relative;display:grid;grid-template-columns:1fr 84px;gap:2px 6px;background:var(--card);border:1px solid var(--line);border-left:3px solid #6b2fb3;padding:4px 4px 6px 8px;min-width:0}
-.card.empty{border-left-color:var(--line);min-height:134px;opacity:.55}
+.EXPERT{color:#ff6b6b}.MASTER{color:#c58bff}.LUNATIC{color:#dfe2ee}.ADVANCED{color:#ffd24a}.BASIC{color:#4ade80}
+.warn{color:var(--warn);font-size:.85rem;margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;min-width:860px;padding:10px;background:var(--bg2)}
+.card{position:relative;display:grid;grid-template-columns:1fr 84px;gap:2px 6px;background:var(--card);border:1px solid var(--line);border-left:3px solid #6b2fb3;border-radius:4px;padding:4px 4px 6px 8px;min-width:0;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.card.empty{border-left-color:var(--line);min-height:134px;opacity:.45;box-shadow:none}
 .rk{position:absolute;left:-3px;top:-1px;background:#6b2fb3;color:#fff;font:italic 700 15px/24px sans-serif;padding:0 12px 0 8px;clip-path:polygon(0 0,100% 0,82% 100%,0 100%)}
 .card.empty .rk{background:var(--line)}
 .nums{display:flex;flex-direction:column;justify-content:center;padding-top:20px;font-variant-numeric:tabular-nums}
-.cst{font-size:.95rem}.arw{font-size:.6rem;color:var(--sub);padding-left:4px}.rt{font-size:1.15rem;font-weight:700}.stars{font-size:.85rem;color:#d4a017;font-weight:700}
-.jk{position:relative;width:84px;height:84px;background:var(--line)}
+.cst{font-size:.95rem;color:#c9cedd}.arw{font-size:.6rem;color:var(--sub);padding-left:4px}.rt{font-size:1.15rem;font-weight:700}.stars{font-size:.85rem;color:#f5c542;font-weight:700}
+.jk{position:relative;width:84px;height:84px;background:var(--line);border-radius:4px;overflow:hidden}
 .jk>img{width:84px;height:84px;display:block}
 .sub{grid-column:1/3;display:flex;justify-content:flex-end;gap:8px;font:700 12px/16px sans-serif;font-variant-numeric:tabular-nums}
-.sub .mk{color:#d4a017}
+.sub .mk{color:#f5c542}
 .bd{display:flex;gap:3px;margin-top:4px}
 .m{color:#fff;font:700 10px/15px sans-serif;padding:0 5px;border-radius:4px}
-.rating{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin:10px 0 12px}
-.rl{font-weight:700}.rv{font-size:2.1rem;font-weight:700;line-height:1.1;color:var(--acc);font-variant-numeric:tabular-nums}
-button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.rating{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin:12px 0;background:linear-gradient(135deg,#151228,#10131c);border:1px solid #2b2650;border-radius:12px;padding:12px 16px}
+.rl{font-weight:700;letter-spacing:.12em;color:var(--sub);font-size:.8rem}
+.rv{font-size:2.4rem;font-weight:800;line-height:1.1;background:linear-gradient(90deg,#8be9fd,#b794ff,#ff7ac6);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
 #preview{margin-top:12px}
-.pvbox{margin-top:8px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--card)}
+.pvbox{margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
 .nm{grid-column:1/3;border-top:1px solid var(--line);margin-top:4px;padding-top:4px;font-size:.78rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttl{display:flex;align-items:center;gap:8px}
 .ttl img{flex:none;width:40px;height:40px;border-radius:3px;background:var(--line)}
@@ -52,7 +55,10 @@ button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
 </head>
 <body>
 <main>
-<h1>オンゲキ レーティング対象曲</h1>
+<header>
+<div class="eyebrow">ONGEKI RATING VIEWER</div>
+<input id="uname" class="uname" type="text" maxlength="24" placeholder="ユーザー名を入力" aria-label="ユーザー名" autocomplete="off">
+</header>
 <p class="note">ongeki-net から出力した CSV を読み込むと、ベスト枠TOP50・新枠TOP10・P枠TOP50とレーティングを表示します。CSVはこのブラウザ内だけで処理され、送信されません。</p>
 <div id="rating" class="rating"></div>
 <div class="bar">
@@ -328,8 +334,8 @@ function medal(ctx,txt,x,y){
   ctx.fillText(txt,x+(txt.length>2?15:12),y+8);
 }
 function drawCard(ctx,x,y,rank,r,mode,img){
-  ctx.fillStyle="#fff"; ctx.fillRect(x,y,CW,CH);
-  const dc=r?diffCol(r):["#c3c6cf","#fff","#c3c6cf"];
+  ctx.fillStyle=r?"#12151d":"#0e1016"; ctx.fillRect(x,y,CW,CH);
+  const dc=r?diffCol(r):["#2a2f3d","#6b7186","#2a2f3d"];
   ctx.fillStyle=dc[2]; ctx.fillRect(x,y,3,CH);
   ctx.fillStyle=dc[0]; ctx.beginPath();
   ctx.moveTo(x,y); ctx.lineTo(x+46,y); ctx.lineTo(x+38,y+26); ctx.lineTo(x,y+26); ctx.closePath(); ctx.fill();
@@ -337,24 +343,24 @@ function drawCard(ctx,x,y,rank,r,mode,img){
   ctx.fillText(String(rank),x+8,y+14);
   if(!r) return;
   const jx=x+CW-JS-4, jy=y+4;
-  if(img) ctx.drawImage(img,jx,jy,JS,JS); else { ctx.fillStyle="#d9dce3"; ctx.fillRect(jx,jy,JS,JS); }
+  if(img) ctx.drawImage(img,jx,jy,JS,JS); else { ctx.fillStyle="#262a36"; ctx.fillRect(jx,jy,JS,JS); }
   // 左: 定数 → レート
-  ctx.textAlign="left"; ctx.fillStyle="#222"; ctx.font="15px sans-serif"; ctx.fillText(r.c.toFixed(1),x+10,y+42);
-  if(mode==="ts"){ ctx.fillStyle="#777"; ctx.font="9px sans-serif"; ctx.fillText("▼",x+14,y+57); }
-  ctx.fillStyle="#000"; ctx.font="bold 18px sans-serif";
+  ctx.textAlign="left"; ctx.fillStyle="#c9cedd"; ctx.font="15px sans-serif"; ctx.fillText(r.c.toFixed(1),x+10,y+42);
+  if(mode==="ts"){ ctx.fillStyle="#7d8499"; ctx.font="9px sans-serif"; ctx.fillText("▼",x+14,y+57); }
+  ctx.fillStyle="#fff"; ctx.font="bold 18px sans-serif";
   ctx.fillText(fmt3(mode==="ts"?r.tsr:r.psr),x+8,y+76);
   // ジャケットの下: スコア・ランク
   const sy=jy+JS+11, mk=mode==="ts"?rankMark(r.ts):"★".repeat(r.st);
   const sc=mode==="ts"?r.ts.toLocaleString():r.pl.toLocaleString()+" / "+r.plMax.toLocaleString();
   ctx.textAlign="right"; ctx.textBaseline="middle"; ctx.font="bold 12px sans-serif";
-  ctx.fillStyle="#d4a017"; ctx.fillText(mk,x+CW-6,sy);
+  ctx.fillStyle="#f5c542"; ctx.fillText(mk,x+CW-6,sy);
   const mw=ctx.measureText(mk).width;
-  ctx.fillStyle="#222"; ctx.fillText(sc,x+CW-6-mw-(mk?8:0),sy);
+  ctx.fillStyle="#e9ebf3"; ctx.fillText(sc,x+CW-6-mw-(mk?8:0),sy);
   if(mode==="ts"){ let mx=x+10; if(r.fb==="FB"){ medal(ctx,"FB",mx,y+88); mx+=27; } if(r.ab){ medal(ctx,r.ab,mx,y+88); } }
-  if(mode==="ps"){ ctx.textAlign="left"; ctx.fillStyle="#d4a017"; ctx.font="bold 13px sans-serif"; ctx.fillText("★"+r.st,x+10,y+57); }
+  if(mode==="ps"){ ctx.textAlign="left"; ctx.fillStyle="#f5c542"; ctx.font="bold 13px sans-serif"; ctx.fillText("★"+r.st,x+10,y+57); }
   // 区切り線とタイトル
-  ctx.fillStyle="#d0d3db"; ctx.fillRect(x+6,y+CH-26,CW-12,1);
-  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle="#222"; ctx.font="bold 12px sans-serif";
+  ctx.fillStyle="#262b3a"; ctx.fillRect(x+6,y+CH-26,CW-12,1);
+  ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle="#f1f3fa"; ctx.font="bold 12px sans-serif";
   ctx.fillText(fit(ctx,r.title,CW-16),x+8,y+CH-12);
 }
 let built=null;
@@ -369,24 +375,30 @@ async function buildImage(kind){
   await Promise.all(secs.flatMap(s=>s[1]).map(async r=>imgs.set(r,(await loadImg(r.jk))||(await loadImg(r.jr)))));
   const failed=[...imgs.entries()].filter(([r,im])=>r.jk&&!im).length;
 
-  const BANNER=58;
+  const BANNER=88;
   const W=PAD*2+COLS*CW+(COLS-1)*GAP;
   const H=PAD*2+BANNER+secs.reduce((h,s)=>h+HEAD+Math.ceil(s[2]/COLS)*(CH+GAP),0);
   const cv=document.createElement("canvas"); cv.width=W*S; cv.height=H*S;
   const ctx=cv.getContext("2d"); ctx.scale(S,S);
-  ctx.fillStyle="#eceef3"; ctx.fillRect(0,0,W,H);
-  ctx.fillStyle="#2b1b4a"; ctx.beginPath(); ctx.roundRect(PAD,PAD,W-PAD*2,46,6); ctx.fill();
+  ctx.fillStyle="#0a0b10"; ctx.fillRect(0,0,W,H);
+  const uname=document.getElementById("uname").value.trim();
+  const g=ctx.createLinearGradient(PAD,0,W-PAD,0); g.addColorStop(0,"#1d1538"); g.addColorStop(1,"#2a1740");
+  ctx.fillStyle=g; ctx.beginPath(); ctx.roundRect(PAD,PAD,W-PAD*2,76,10); ctx.fill();
+  ctx.strokeStyle="#3a2f66"; ctx.lineWidth=1; ctx.stroke();
   ctx.textBaseline="middle"; ctx.textAlign="left";
-  let bx=PAD+16;
-  banner.forEach(([lab,val])=>{
-    ctx.fillStyle="#fff"; ctx.font="bold 16px sans-serif"; ctx.fillText(lab,bx,PAD+24); bx+=ctx.measureText(lab).width+12;
-    ctx.fillStyle="#f5c542"; ctx.font="bold 30px sans-serif"; ctx.fillText(val,bx,PAD+24); bx+=ctx.measureText(val).width+48;
+  ctx.fillStyle="#b794ff"; ctx.font="bold 10px sans-serif"; ctx.fillText("ONGEKI RATING",PAD+18,PAD+14);
+  ctx.fillStyle="#fff"; ctx.font="bold 20px sans-serif"; ctx.fillText(fit(ctx,uname||"PLAYER",W-PAD*2-36),PAD+18,PAD+34);
+  let bx=PAD+18;
+  banner.forEach(([lab,val],i)=>{
+    ctx.fillStyle="#9aa1b8"; ctx.font="bold 14px sans-serif"; ctx.fillText(lab,bx,PAD+58); bx+=ctx.measureText(lab).width+10;
+    ctx.fillStyle=i===0?"#f5c542":"#fff"; ctx.font="bold 26px sans-serif"; ctx.fillText(val,bx,PAD+58); bx+=ctx.measureText(val).width+40;
   });
   let y=PAD+BANNER;
   secs.forEach(([title,arr,n,mode])=>{
-    ctx.fillStyle="#2f9e44"; ctx.beginPath(); ctx.roundRect(PAD,y,260,32,4); ctx.fill();
+    ctx.fillStyle="#1b1f2b"; ctx.beginPath(); ctx.roundRect(PAD,y,260,32,4); ctx.fill();
+    ctx.fillStyle="#b794ff"; ctx.beginPath(); ctx.roundRect(PAD,y,5,32,3); ctx.fill();
     ctx.fillStyle="#fff"; ctx.font="bold 17px sans-serif"; ctx.textAlign="left"; ctx.textBaseline="middle";
-    ctx.fillText(title,PAD+12,y+17);
+    ctx.fillText(title,PAD+18,y+17);
     y+=HEAD;
     for(let i=0;i<n;i++){
       const cx=PAD+(i%COLS)*(CW+GAP), cy=y+Math.floor(i/COLS)*(CH+GAP);
@@ -476,6 +488,11 @@ document.getElementById("clear").addEventListener("click",()=>{
   document.getElementById("out").replaceChildren();
   document.getElementById("status").textContent="削除しました。";
 });
+(function(){
+  const u=document.getElementById("uname");
+  try{ u.value=localStorage.getItem("ongeki_uname_v1")||""; }catch(e){}
+  u.addEventListener("input",()=>{ try{ localStorage.setItem("ongeki_uname_v1",u.value); }catch(e){} });
+})();
 init();
 </script>
 </body>
